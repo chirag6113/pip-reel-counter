@@ -1,0 +1,41 @@
+----SHADER----
+uniform float2 surfaceSize;
+uniform float2 counts;
+uniform float4 tint;
+uniform float time;
+float roundedDistance(float2 p, float2 halfSize, float radius) {
+    float2 q = abs(p) - halfSize + radius;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
+}
+float weeklyDistance(float2 p) {
+    float gap = 1.6;
+    float2 cell = (surfaceSize + gap) / counts;
+    float2 lattice = p + gap * 0.5;
+    float2 local = lattice - (floor(lattice / cell) + 0.5) * cell;
+    float radius = min(cell.x, cell.y) * 0.33;
+    float channels = roundedDistance(local, cell * 0.5 - gap * 0.5, radius);
+    float outline = roundedDistance(p - surfaceSize * 0.5, surfaceSize * 0.5, radius);
+    return max(outline, channels);
+}
+half4 main(float2 position) {
+    float d = weeklyDistance(position);
+    float coverage = 1.0 - smoothstep(-0.65, 0.65, d);
+    if (coverage < 0.001) return half4(0);
+    float2 n = float2(weeklyDistance(position + float2(0.5, 0)) - d,
+                     weeklyDistance(position + float2(0, 0.5)) - d);
+    n = normalize(n + float2(0.00001));
+    float bevel = exp(-abs(d) / 0.65);
+    float topLight = max(0.0, dot(n, normalize(float2(-0.55, -0.83))));
+    float bottomLight = max(0.0, dot(n, normalize(float2(0.45, 0.9))));
+    float2 uv = position / max(surfaceSize, float2(1));
+    float reflection = exp(-pow((uv.x * 0.5 + uv.y - 0.24 - sin(time * 0.35) * 0.025) / 0.23, 2.0));
+    float3 body = mix(float3(0.98, 0.97, 0.955), tint.rgb, 0.28);
+    body = mix(body, float3(1), reflection * 0.088);
+    body += bevel * (topLight * 0.30 - bottomLight * 0.10);
+    body = mix(body, tint.rgb, 0.42);
+    return half4(half3(clamp(body, 0.0, 1.0)) * half(coverage), half(coverage));
+}
+----FEATURE PACKAGES----
+['data', 'sleep', 'sync', 'ui/screens', 'webview', 'widget']
+----INTERESTING CLASSES----
+[]

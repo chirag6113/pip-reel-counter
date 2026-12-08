@@ -1,0 +1,21 @@
+----SHADER----
+
+uniform shader content;
+uniform float cell;
+uniform float rad;
+half4 main(float2 p) {
+    float rowH = cell * 0.866;
+    float row = floor(p.y / rowH);
+    float off = mod(row, 2.0) * cell * 0.5;
+    float col = floor((p.x - off) / cell);
+    float2 c = float2(col * cell + off + cell * 0.5, row * rowH + rowH * 0.5);
+    half4 s = content.eval(c);
+    float r = rad * (0.55 + 0.45 * s.a);
+    float a = smoothstep(r + 0.7, r - 0.7, distance(p, c));
+    return s * a;
+}
+
+----FEATURE PACKAGES----
+['core', 'core/d1', 'core/data/data_source', 'core/data/remote', 'core/domain/model', 'core/domain/network', 'core/receiver', 'core/util', 'core/worker', 'feature_account/data/remote', 'feature_block_reels/nfc', 'feature_block_reels/presentation/overlay', 'feature_block_reels/presentation/turnoff_gate', 'feature_d1_lock/domain', 'feature_d1_lock/notification', 'feature_d1_lock/presentation/card', 'feature_d1_lock/presentation/locks', 'feature_d1_lock/presentation/overlay', 'feature_duel/domain/use_case', 'feature_duel/presentation', 'feature_duel/presentation/battle_stats', 'feature_fallback_counter', 'feature_feedback/data/remote', 'feature_feedback/worker', 'feature_home/presentation', 'feature_home_v2/presentation', 'feature_invite/data/data_source', 'feature_invite/data/remote', 'feature_invite/domain/use_case', 'feature_limit_streak/data', 'feature_limit_streak/presentation/milestone', 'feature_limit_streak/presentation/moment', 'feature_limit_streak/presentation/reaction', 'feature_limit_streak/presentation/settings', 'feature_nudges/presentation/win', 'feature_nudges/push', 'feature_onboarding/entry', 'feature_onboarding/presentation/money_story', 'feature_pace_nudge', 'feature_permission/domain/model', 'feature_permission_health', 'feature_permission_health/worker', 'feature_pro_setup/presentation', 'feature_reel_recall/presentation', 'feature_reels_counter/data', 'feature_reels_counter/data/data_source', 'feature_reels_counter/domain/model', 'feature_sealed_guess/data', 'feature_sealed_guess/presentation', 'feature_stats/domain/use_case', 'feature_stats/presentation', 'feature_subscription/data/remote', 'feature_subscription/domain/model', 'feature_subscription/domain/receiver', 'feature_subscription/presentation/cancel_survey', 'feature_subscription/presentation/post_setup/gift_v2', 'feature_subscription/presentation/subscription_status', 'feature_weekly_story/presentation/share', 'feature_widget/presentation/buddy', 'feature_widget/presentation/widget', 'floating_bubble', 'navigation', 'network', 'services', 'workers']
+----INTERESTING CLASSES----
+['BrainRotApplication', 'core/BrainRotBaseActivity', 'core/data/data_source/BrainRotRoomDatabase', 'core/data/data_source/BrainRotRoomDatabase_Impl', 'core/data/remote/BrainRotApi', 'core/domain/model/UserPrefString', 'feature_account/data/remote/AccountApi', 'feature_fallback_counter/FallbackReelsCounterService', 'feature_onboarding/entry/EntryOnboardingEvent', 'feature_subscription/data/remote/BrainpalDeviceRestoreApi', 'feature_subscription/data/remote/BrainpalMetaCheckoutApi', 'feature_subscription/data/remote/BrainpalPurchaseClaimApi', 'feature_subscription/domain/model/BrainPalPaymentMethod', 'feature_widget/presentation/widget/ReelsCounterWidgetExpandedReceiver', 'feature_widget/presentation/widget/ReelsCounterWidgetReceiver', 'floating_bubble/ReelsCounterFloatingService', 'network/BrainRotStatsApiService', 'network/DuelCountResponse', 'services/BrainRotFirebaseMessagingService']

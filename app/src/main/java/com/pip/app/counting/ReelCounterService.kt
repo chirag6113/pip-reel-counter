@@ -1,0 +1,97 @@
+package com.pip.app.counting
+
+import android.accessibilityservice.AccessibilityService
+import android.content.ComponentName
+import android.content.Context
+import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
+import android.util.Log
+import android.view.accessibility.AccessibilityEvent
+
+/**
+ * Counts short videos. Only reacts to the reel apps listed in the service config, only reads
+ * on-screen structure (ids, labels), never typed text, and stores nothing but counts.
+ */
+class ReelCounterService : AccessibilityService() {
+    private val main = Handler(Looper.getMainLooper())
+    private var pendingPkg: String? = null
+    private val lastSig = HashMap<String, String>()
+    private var candidate: String? = null
+    private var candidateSince = 0L
+    private var lastCountAt = 0L
+
+    private val scanRunnable = Runnable { scanNow() }
+
+    override fun onServiceConnected() {
+        ReelStore.init(this)
+        trace(this, "connected")
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        val pkg = event?.packageName?.toString() ?: return
+        if (DEBUG && event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) trace(this, "event ${AccessibilityEvent.eventTypeToString(event.eventType)} $pkg")
+        if (pkg !in ReelApps.labels) return
+        pendingPkg = pkg
+        // debounce bursts of content-changed events
+        main.removeCallbacks(scanRunnable)
+        main.postDelayed(scanRunnable, 180)
+    }
+
+    private fun scanNow() {
+        val pkg = pendingPkg ?: return
+        val root = rootInActiveWindow ?: run { trace(this, "no root"); return }
+        if (root.packageName?.toString() != pkg) { trace(this, "root pkg ${root.packageName} != $pkg"); return }
+        val screen = Rect().also { root.getBoundsInScreen(it) }
+        val nodes = Detectors.flatten(root)
+        val scan = Detectors.scan(pkg, nodes, screen)
+        val sig = scan.signature
+        if (DEBUG) trace(this, "scan $pkg nodes=${nodes.size} reel=${scan.isReel} how=${scan.how} sig=${sig?.take(70)}")
+        val now = SystemClock.uptimeMillis()
+        if (!scan.isReel || sig == null) { candidate = null; return }
+        if (sig == lastSig[pkg]) { candidate = null; return }
+        if (candidate != sig) {
+            // new short appeared: wait until it is stable (not mid-swipe) before counting
+            candidate = sig; candidateSince = now
+            main.removeCallbacks(scanRunnable)
+            main.postDelayed(scanRunnable, STABLE_MS + 30)
+            return
+        }
+        val waitStable = STABLE_MS - (now - candidateSince)
+        val waitGap = MIN_GAP_MS - (now - lastCountAt)
+        if (waitStable <= 0 && waitGap <= 0) {
+            lastSig[pkg] = sig; candidate = null; lastCountAt = now
+            ReelStore.add(pkg, scan.how)
+            trace(this, "+1 $pkg via ${scan.how} sig=${sig.take(80)}")
+        } else {
+            // same new short, not stable long enough yet: check again when it will be
+            main.removeCallbacks(scanRunnable)
+            main.postDelayed(scanRunnable, maxOf(waitStable, waitGap) + 30)
+        }
+    }
+
+    override fun onInterrupt() {}
+
+    companion object {
+        const val TAG = "PipCounter"
+        /** a new short must stay on screen this long (filters mid-swipe frames) */
+        const val STABLE_MS = 400L
+        /** never count two shorts closer than this */
+        const val MIN_GAP_MS = 500L
+        var DEBUG = false
+        private var logFile: java.io.File? = null
+        fun trace(ctx: Context, msg: String) {
+            if (!DEBUG) return
+            val f = logFile ?: java.io.File(ctx.filesDir, "pip_trace.log").also { logFile = it }
+            if (f.length() > 400_000) f.delete()
+            f.appendText("${System.currentTimeMillis() % 100000} $msg\n")
+        }
+        fun isEnabled(ctx: Context): Boolean {
+            val me = ComponentName(ctx, ReelCounterService::class.java).flattenToString()
+            val on = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
+            return on.split(':').any { it.equals(me, ignoreCase = true) }
+        }
+    }
+}

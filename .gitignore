@@ -1,0 +1,19 @@
+# Gradle / Android
+.gradle/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+# Binaries & signing
+*.apk
+*.aab
+*.jks
+*.keystore
+# OS
+.DS_Store
+Thumbs.db

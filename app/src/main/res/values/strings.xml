@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Pip</string>
+    <string name="a11y_summary">Counts the reels and shorts you watch</string>
+    <string name="a11y_description">Pip uses Accessibility only to notice when a Reel, YouTube Short or similar short video is on screen in Instagram, YouTube, TikTok, Facebook, Snapchat, Moj or Josh, so it can count them. It never reads your messages, passwords or anything you type, and only the counts are stored, on your phone.</string>
+</resources>
