@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.pip.app.counting.ReelApps
@@ -88,7 +89,7 @@ fun EnableCounting(onEnabled: () -> Unit, onSkip: () -> Unit) {
     LaunchedEffect(Unit) { while (true) { if (ReelCounterService.isEnabled(ctx)) { feel.success(); onEnabled(); break }; delay(800) } }
     Column(Modifier.fillMaxSize().background(Pc.Bg).systemBarsPadding().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(12.dp))
-        Pip(Modifier.size(110.dp))
+        Pip(Modifier.size((LocalConfiguration.current.screenHeightDp * 0.15f).coerceIn(80f, 130f).dp))
         Spacer(Modifier.height(8.dp))
         Text("How Pip counts your reels", style = Type.h1, color = Pc.Text, textAlign = TextAlign.Center)
         Spacer(Modifier.height(8.dp))
@@ -160,14 +161,15 @@ fun Home(onFixPermission: () -> Unit) {
         }
         // hero ring
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Pc.Card).padding(vertical = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(210.dp), contentAlignment = Alignment.Center) {
+            val ringSize = (LocalConfiguration.current.screenWidthDp * 0.52f).coerceIn(160f, 230f).dp
+            Box(Modifier.size(ringSize), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.fillMaxSize()) {
                     val sw = 12.dp.toPx(); val inset = sw / 2 + 4.dp.toPx()
                     drawArc(Pc.Stroke, -90f, 360f, false, Offset(inset, inset), Size(size.width - 2 * inset, size.height - 2 * inset), style = Stroke(sw))
                     drawArc(if (ratio >= 1f) Brush.sweepGradient(listOf(Pc.Coral, Color(0xFFFF8A65), Pc.Coral)) else Brush.sweepGradient(listOf(Pc.AmberLight, Pc.Amber, Pc.AmberDeep, Pc.AmberLight)),
                         -90f, 360f * prog, false, Offset(inset, inset), Size(size.width - 2 * inset, size.height - 2 * inset), style = Stroke(sw, cap = StrokeCap.Round))
                 }
-                Pip(Modifier.size(130.dp), mood = when { ratio >= 1f -> Mood.Dizzy; ratio < 0.5f -> Mood.Happy; else -> Mood.Happy }, rot = (ratio - 0.4f).coerceIn(0f, 1f))
+                Pip(Modifier.size(ringSize * 0.62f), mood = when { ratio >= 1f -> Mood.Dizzy; ratio < 0.5f -> Mood.Happy; else -> Mood.Happy }, rot = (ratio - 0.4f).coerceIn(0f, 1f))
             }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.Bottom) {
@@ -250,7 +252,7 @@ fun FixCounting(onFixed: () -> Unit, onLater: () -> Unit) {
     }
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF2A1416), Pc.Bg))).systemBarsPadding().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(1f))
-        Pip(Modifier.size(170.dp), mood = if (acc) Mood.Proud else Mood.Dizzy, rot = if (acc) 0f else 0.6f)
+        Pip(Modifier.size((LocalConfiguration.current.screenHeightDp * 0.2f).coerceIn(100f, 180f).dp), mood = if (acc) Mood.Proud else Mood.Dizzy, rot = if (acc) 0f else 0.6f)
         Spacer(Modifier.height(12.dp))
         Text(if (acc) "Pip is back! 🎉" else "Pip stopped counting 😵", style = Type.h1, color = Pc.Text, textAlign = TextAlign.Center)
         Spacer(Modifier.height(8.dp))

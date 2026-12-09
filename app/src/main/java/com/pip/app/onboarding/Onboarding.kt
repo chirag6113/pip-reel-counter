@@ -36,6 +36,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.CompositionLocalProvider
+import com.pip.app.ui.LocalUiScale
+import com.pip.app.ui.uiScale
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -131,10 +135,10 @@ private fun monthsText(m: Float): String = when {
 
 // ---------------------------------------------------------------- root
 @Composable
-fun Onboarding(onFinish: (limit: Int) -> Unit = {}) {
+fun Onboarding(startBeat: Int = 0, startStage: Int = 0, onFinish: (limit: Int) -> Unit = {}) {
     val feel = LocalFeel.current
     val ctx = LocalContext.current
-    val story = remember { Story() }
+    val story = remember { Story().apply { if (startBeat > 0) { beat = startBeat; stage = startStage; answers[4] = setOf(2) } } }
     val ps = remember { Particles(1800) }
     var tick by remember { mutableLongStateOf(0L) }
     val stars = remember { List(110) { Triple(Random.nextFloat(), Random.nextFloat(), Random.nextFloat() * 6f) } }
@@ -151,7 +155,8 @@ fun Onboarding(onFinish: (limit: Int) -> Unit = {}) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Pc.Bg)) {
         val d = LocalDensity.current
         val W = constraints.maxWidth.toFloat(); val H = constraints.maxHeight.toFloat()
-        fun dp(v: Float) = v * d.density
+        val k = uiScale(W / d.density, H / d.density)
+        fun dp(v: Float) = v * d.density * k
         ps.initScatter(W, H)
 
         // ---- scenes: give the particle field a new shape for each beat/stage
@@ -230,9 +235,9 @@ fun Onboarding(onFinish: (limit: Int) -> Unit = {}) {
                     ps.morph(Shapes.ring(hc, listOf(dp(132f), dp(142f)), listOf(110, 130)), { i, _ -> (if (i % 4 == 0) amber else sand).copy(alpha = .6f) }, { dp(1.2f) }, stagger = 60)
                 }
                 DONE -> {
-                    ps.center = Offset(W / 2, H * 0.42f); ps.spin = 0.003f
-                    ps.burst(Offset(W / 2, H * 0.45f), 30f)
-                    ps.morph(Shapes.ring(Offset(W / 2, H * 0.42f), listOf(dp(120f), dp(130f), dp(140f)), listOf(110, 120, 130)), { i, _ -> listOf(Pc.Amber, Pc.Mint, Pc.AmberLight, Pc.Lilac, Pc.Coral)[i % 5] }, { dp(1.6f) }, stagger = 90, swirlKick = 1.2f)
+                    ps.center = Offset(W / 2, H * 0.38f); ps.spin = 0.003f
+                    ps.burst(Offset(W / 2, H * 0.4f), 30f)
+                    ps.morph(Shapes.ring(Offset(W / 2, H * 0.38f), listOf(dp(120f), dp(130f), dp(140f)), listOf(110, 120, 130)), { i, _ -> listOf(Pc.Amber, Pc.Mint, Pc.AmberLight, Pc.Lilac, Pc.Coral)[i % 5] }, { dp(1.6f) }, stagger = 90, swirlKick = 1.2f)
                 }
             }
         }
@@ -249,7 +254,7 @@ fun Onboarding(onFinish: (limit: Int) -> Unit = {}) {
         }
 
         // ---- Pip, a single persistent character that glides between placements
-        PipLayer(story, W, H)
+        PipLayer(story, W, H, k)
 
         // ---- per-beat content
         AnimatedContent(
@@ -257,7 +262,9 @@ fun Onboarding(onFinish: (limit: Int) -> Unit = {}) {
             transitionSpec = { (fadeIn(tween(420, 120)) + slideInVertically(tween(420, 120)) { it / 14 }) togetherWith fadeOut(tween(220)) },
             label = "beat"
         ) { b ->
-            Box(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
+            CompositionLocalProvider(LocalUiScale provides k) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.widthIn(max = 480.dp).fillMaxSize().systemBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
                 when (b) {
                     SPLASH -> Splash(story)
                     WELCOME -> Welcome(story, W, H)
@@ -274,6 +281,8 @@ fun Onboarding(onFinish: (limit: Int) -> Unit = {}) {
                     DONE -> Done(story) { onFinish(story.limit) }
                 }
             }
+            }
+            }
         }
 
         // ---- circular "locked in" flood
@@ -288,26 +297,27 @@ fun Onboarding(onFinish: (limit: Int) -> Unit = {}) {
 
 // ---------------------------------------------------------------- Pip placement
 @Composable
-private fun PipLayer(story: Story, W: Float, H: Float) {
+private fun PipLayer(story: Story, W: Float, H: Float, k: Float) {
     val d = LocalDensity.current.density
     val b = story.beat
     // (centerX, centerY, sizeDp, alpha)
+    val colLeft = (W - minOf(W, 480 * d)) / 2   // left edge of the capped content column
     val target = when (b) {
         SPLASH -> listOf(W / 2, H * 0.42f, 170f, 1f)
         MEET, BEFORE -> listOf(W / 2, H * 0.55f, 150f, 1f)
-        in Q1..Q5, LIMIT -> listOf(20 * d + 30 * d, 128 * d, 58f, 1f)
+        in Q1..Q5, LIMIT -> listOf(colLeft + 20 * d + 30 * d, 128 * d, 58f, 1f)
         REVEAL, COST, TEN, COMMIT -> listOf(W / 2, H * 0.55f, 60f, 0f)
-        REMEMBER -> listOf(20 * d + 30 * d, 128 * d, 58f, 1f)
+        REMEMBER -> listOf(colLeft + 20 * d + 30 * d, 128 * d, 58f, 1f)
         TURN -> if (story.stage == 0) listOf(W / 2, H * 0.5f, 40f, 0f) else listOf(W / 2, H * 0.5f, 160f, 1f)
-        DONE -> listOf(W / 2, H * 0.42f, 170f, 1f)
+        DONE -> listOf(W / 2, H * 0.38f, 170f, 1f)
         else -> listOf(W / 2, H * 0.36f, 40f, 0f)
     }
     val sp = spring<Float>(0.72f, 140f)
     val cx by animateFloatAsState(target[0], sp, label = "cx")
     val cy by animateFloatAsState(target[1], sp, label = "cy")
-    val sz by animateFloatAsState(target[2], sp, label = "sz")
+    val sz by animateFloatAsState(if (b in Q1..Q5 || b == LIMIT || b == REMEMBER) target[2] else target[2] * k, sp, label = "sz")
     val al by animateFloatAsState(target[3], tween(350), label = "al")
-    val mood = when (b) { REMEMBER -> Mood.Dizzy; TURN, DONE -> Mood.Proud; else -> Mood.Happy }
+    val mood = when (b) { REMEMBER -> Mood.Dizzy; TURN, DONE -> Mood.Proud; BEFORE, in Q1..Q5 -> Mood.Think; else -> Mood.Happy }
     val pop = remember { Animatable(0f) }
     LaunchedEffect(Unit) { pop.animateTo(1f, spring(0.38f, 180f)) }
     if (al > 0.01f) {
@@ -317,7 +327,8 @@ private fun PipLayer(story: Story, W: Float, H: Float) {
                 .size(sz.dp).graphicsLayer { alpha = al; scaleX = pop.value; scaleY = pop.value }
         ) {
             if (b in Q1..Q5 || b == LIMIT || b == REMEMBER) Box(Modifier.fillMaxSize().clip(CircleShape).background(Pc.Card).border(1.dp, Pc.StrokeStrong, CircleShape))
-            Pip(Modifier.fillMaxSize(), mood = mood, rot = if (b == REMEMBER) 0.6f else 0f)
+            val avatar = b in Q1..Q5 || b == LIMIT || b == REMEMBER
+            Pip(if (avatar) Modifier.fillMaxSize().padding(3.dp).clip(CircleShape) else Modifier.fillMaxSize(), mood = mood, rot = if (b == REMEMBER) 0.6f else 0f, face = avatar)
         }
     }
 }
@@ -330,7 +341,7 @@ private fun Splash(story: Story) {
     LaunchedEffect(Unit) { delay(250); feel.play(Feel.Snd.CHIME, 0.55f); a.animateTo(1f, spring(0.5f, 120f)); delay(1500); story.go(WELCOME) }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(1f))
-        Spacer(Modifier.height(300.dp))
+        Spacer(Modifier.height(300.dp * LocalUiScale.current))
         Text("pip", style = Type.hero, color = Pc.Amber, modifier = Modifier.graphicsLayer { alpha = a.value; translationY = (1 - a.value) * 30f })
         Text("your reel-free buddy", style = Type.body, color = Pc.Text2, modifier = Modifier.alpha(a.value))
         Spacer(Modifier.weight(1f))
@@ -338,7 +349,10 @@ private fun Splash(story: Story) {
 }
 
 @Composable
-private fun Welcome(story: Story, W: Float, H: Float) {
+private fun Welcome(story: Story, W: Float, H: Float) = BoxWithConstraints(Modifier.fillMaxSize()) { WelcomeInner(story, W, H, constraints.maxWidth.toFloat()) }
+
+@Composable
+private fun WelcomeInner(story: Story, W: Float, H: Float, boxW: Float) {
     val d = LocalDensity.current
     var count by remember { mutableIntStateOf(97) }
     LaunchedEffect(Unit) { while (true) { delay(650); count += Random.nextInt(1, 4) } }
@@ -349,7 +363,7 @@ private fun Welcome(story: Story, W: Float, H: Float) {
         with(d) {
             val pw = W * 0.5f - 14.dp.toPx(); val ph = H * 0.42f - 14.dp.toPx()
             Box(
-                Modifier.offset { IntOffset((W / 2 - pw / 2 - 20.dp.toPx()).roundToInt(), (H * 0.36f - ph / 2 - 12.dp.toPx() - 24.dp.toPx()).roundToInt()) }
+                Modifier.offset { IntOffset((boxW / 2 - pw / 2).roundToInt(), (H * 0.36f - ph / 2 - 12.dp.toPx() - 24.dp.toPx()).roundToInt()) }
                     .size(pw.toDp(), ph.toDp()).clip(RoundedCornerShape(30.dp))
                     .background(Brush.linearGradient(listOf(Color(0xFF3A2A16), Color(0xFF1A1512), Color(0xFF2A1D2A)), start = Offset(0f, shimmer * 900f), end = Offset(600f, 900f + shimmer * 900f)))
             ) {
@@ -357,7 +371,7 @@ private fun Welcome(story: Story, W: Float, H: Float) {
                     Modifier.align(Alignment.TopCenter).padding(top = 18.dp).clip(RoundedCornerShape(20.dp)).background(Pc.AmberTint).padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Pip(Modifier.size(22.dp), mood = if (count > 130) Mood.Dizzy else Mood.Happy, rot = ((count - 97) / 80f).coerceIn(0f, 1f))
+                    Pip(Modifier.size(24.dp).clip(CircleShape), mood = if (count > 130) Mood.Dizzy else Mood.Happy, rot = ((count - 97) / 80f).coerceIn(0f, 1f), face = true)
                     Spacer(Modifier.width(6.dp))
                     AnimatedContent(count, transitionSpec = { slideInVertically { -it } togetherWith fadeOut() }, label = "c") { Text("$it", style = Type.label, color = Pc.Amber) }
                 }
@@ -398,7 +412,7 @@ private fun Meet(story: Story) {
     var done0 by remember { mutableStateOf(false) }
     var done1 by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().then(tapAnywhere(done0 && (story.stage == 0 || done1)) { if (story.stage == 0) story.stage = 1 else story.go(BEFORE) }), horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.height(90.dp))
+        Spacer(Modifier.height(80.dp * LocalUiScale.current))
         Typewriter("Hi, I'm [Pip]", Type.display, startDelay = 700, onDone = { done0 = true })
         Spacer(Modifier.height(12.dp))
         if (story.stage >= 1) Typewriter("I count your reels and help you [win your time back].", Type.bodyL, color = Pc.Text2, onDone = { done1 = true })
@@ -411,7 +425,7 @@ private fun Meet(story: Story) {
 private fun Before(story: Story) {
     var done by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.height(90.dp))
+        Spacer(Modifier.height(80.dp * LocalUiScale.current))
         Typewriter("Before I start counting, answer [5 quick questions]", Type.h1, onDone = { done = true })
         Spacer(Modifier.weight(1f))
         AnimatedVisibility(done, enter = fadeIn() + slideInVertically { it / 2 }) { PrimaryButton("Okay") { story.go(Q1) } }
@@ -454,7 +468,7 @@ private fun Reveal(story: Story) {
     var counted by remember(st) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(1f))
-        Box(Modifier.height(300.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.height(340.dp * LocalUiScale.current), contentAlignment = Alignment.Center) {
             Column(Modifier.onGloballyPositioned { story.setFocus(it.boundsInRoot().center) }, horizontalAlignment = Alignment.CenterHorizontally) {
                 CountUp(from, num, if (st == 2) 2600 else 1500, Type.display.copy(fontSize = if (st == 2) 46.sp else 52.sp), if (st == 2) Pc.Coral else Pc.Amber,
                     onDone = { counted = true; if (st == 2) feel.reveal() else feel.click(0.5f) })
@@ -534,7 +548,7 @@ private fun TenYears(story: Story, ps: Particles) {
         Box(Modifier.height(36.dp)) { if (done) Typewriter("that's {${monthsText(total.toFloat())}} of your life", Type.h2) }
         Spacer(Modifier.weight(1f))
         Text("Each dot is one month", style = Type.caption, color = Pc.Muted)
-        Spacer(Modifier.height(90.dp))
+        Spacer(Modifier.height(80.dp * LocalUiScale.current))
         AnimatedVisibility(done, enter = fadeIn() + slideInVertically { it / 2 }) { PrimaryButton("Continue") { story.go(TURN) } }
     }
 }
@@ -543,7 +557,7 @@ private fun TenYears(story: Story, ps: Particles) {
 private fun Turn(story: Story) {
     var typed by remember(story.stage) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().then(tapAnywhere(typed && story.stage == 0) { story.stage = 1 }), horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.height(50.dp))
+        Spacer(Modifier.height(40.dp * LocalUiScale.current))
         if (story.stage == 0) {
             Typewriter("It's [not your fault].", Type.display)
             Spacer(Modifier.height(12.dp))
@@ -605,13 +619,13 @@ private fun Commit(story: Story, onLocked: () -> Unit) {
     var p by remember { mutableStateOf(0f) }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("Press and hold", style = Type.caption, color = Pc.Muted)
-        Spacer(Modifier.height(50.dp))
+        Spacer(Modifier.height(40.dp * LocalUiScale.current))
         Text("Lock it in", style = Type.display, color = Pc.Text)
         Spacer(Modifier.height(10.dp))
         Typewriter("Hold to promise yourself: max [${story.limit} reels] a day.", Type.bodyL, color = Pc.Text2)
         Spacer(Modifier.weight(1f))
-        HoldToCommit(Modifier.size(220.dp).onGloballyPositioned { story.setFocus(it.boundsInRoot().center) }, onProgress = { p = it }, onDone = onLocked) {
-            Pip(Modifier.size(130.dp), mood = if (p > 0.7f) Mood.Proud else Mood.Happy, bounce = p)
+        HoldToCommit(Modifier.size(220.dp * LocalUiScale.current).onGloballyPositioned { story.setFocus(it.boundsInRoot().center) }, onProgress = { p = it }, onDone = onLocked) {
+            Pip(Modifier.size(130.dp * LocalUiScale.current), mood = if (p > 0.7f) Mood.Proud else Mood.Happy, bounce = p)
         }
         Spacer(Modifier.height(18.dp))
         Text(if (p > 0f) "Keep holding… ${(p * 100).toInt()}%" else " ", style = Type.label, color = Pc.Amber)
@@ -622,7 +636,7 @@ private fun Commit(story: Story, onLocked: () -> Unit) {
 @Composable
 private fun Done(story: Story, onContinue: () -> Unit) {
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.weight(1f)); Spacer(Modifier.height(330.dp))
+        Spacer(Modifier.weight(1f)); Spacer(Modifier.height(370.dp * LocalUiScale.current))
         Typewriter("Pip is ready to count 🎉", Type.h1)
         Spacer(Modifier.height(8.dp))
         Text("Next: let Pip see when reels are on screen, so counting can start.", style = Type.body, color = Pc.Text2, textAlign = TextAlign.Center)

@@ -31,8 +31,12 @@ class ReelCounterService : AccessibilityService() {
     private val watchdog = object : Runnable {
         override fun run() {
             if (!bubble.showing) return
-            val pkg = rootInActiveWindow?.packageName?.toString()
-            if (pkg == null || pkg !in ReelApps.labels) bubble.hide() else main.postDelayed(this, 1000)
+            val root = rootInActiveWindow
+            val pkg = root?.packageName?.toString()
+            // Picture-in-picture players and dialogs don't count: the reel app must fill the screen.
+            val bounds = Rect().also { root?.getBoundsInScreen(it) }
+            val fullScreen = bounds.height() > resources.displayMetrics.heightPixels * 0.7f
+            if (pkg == null || pkg !in ReelApps.labels || !fullScreen) bubble.hide() else main.postDelayed(this, 1000)
         }
     }
 
@@ -71,7 +75,8 @@ class ReelCounterService : AccessibilityService() {
         val sig = scan.signature
         if (DEBUG) trace(this, "scan $pkg nodes=${nodes.size} reel=${scan.isReel} how=${scan.how} sig=${sig?.take(70)}")
         val now = SystemClock.uptimeMillis()
-        if (!scan.isReel) { candidate = null; bubble.hide(); return }
+        val fullScreen = screen.height() > resources.displayMetrics.heightPixels * 0.7f
+        if (!scan.isReel || !fullScreen) { candidate = null; bubble.hide(); return }
         // Over the limit: any reel screen gets covered by the lock (and is not counted).
         if (ReelStore.isLocked()) { bubble.hide(); block(pkg); candidate = null; return }
         showBubble()

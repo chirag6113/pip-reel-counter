@@ -49,6 +49,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.unit.dp
 import com.pip.app.feel.Feel
 import com.pip.app.feel.LocalFeel
@@ -111,6 +113,7 @@ class BlockActivity : ComponentActivity() {
 private fun LockScreen(appLabel: String, onClose: () -> Unit, onUnlocked: () -> Unit) {
     val feel = LocalFeel.current
     val appName = appLabel.substringBefore(' ')
+    val pipSize = (LocalConfiguration.current.screenHeightDp * 0.24f).coerceIn(110f, 200f).dp
     val limit = ReelStore.effectiveLimit
     val waitTotal = remember { ReelStore.nextWaitSeconds() }
     var waiting by remember { mutableStateOf(false) }
@@ -137,15 +140,15 @@ private fun LockScreen(appLabel: String, onClose: () -> Unit, onUnlocked: () -> 
             for ((x, y, p) in stars) drawCircle(Pc.Text.copy(alpha = 0.08f + 0.18f * (0.5f + 0.5f * kotlin.math.sin(tw + p))), 1.3f, Offset(x * size.width, y * size.height))
         }
         Column(
-            Modifier.fillMaxSize().systemBarsPadding().padding(20.dp).graphicsLayer { alpha = enter.value; translationY = (1 - enter.value) * 60f },
+            Modifier.align(Alignment.TopCenter).widthIn(max = 520.dp).fillMaxSize().systemBarsPadding().padding(20.dp).graphicsLayer { alpha = enter.value; translationY = (1 - enter.value) * 60f },
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text("🔒  $appLabel locked", style = Type.caption, color = Pc.Coral,
                 modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Pc.CoralTint).padding(horizontal = 12.dp, vertical = 6.dp))
             Spacer(Modifier.weight(1f))
             Box(contentAlignment = Alignment.Center) {
-                if (waiting) Box(Modifier.size(230.dp).graphicsLayer { scaleX = breath; scaleY = breath }.clip(RoundedCornerShape(115.dp)).background(Pc.AmberTint.copy(alpha = 0.6f)))
-                Pip(Modifier.size(190.dp), mood = if (waiting) Mood.Happy else Mood.Dizzy, rot = if (waiting) 0.2f else 0.65f)
+                if (waiting) Box(Modifier.size(pipSize * 1.2f).graphicsLayer { scaleX = breath; scaleY = breath }.clip(RoundedCornerShape(115.dp)).background(Pc.AmberTint.copy(alpha = 0.6f)))
+                Pip(Modifier.size(pipSize), mood = if (waiting) Mood.Calm else Mood.Dizzy, rot = if (waiting) 0f else 0.3f)
             }
             Spacer(Modifier.height(18.dp))
             AnimatedContent(waiting, transitionSpec = { fadeIn(tween(400)) togetherWith fadeOut(tween(200)) }, label = "t") { w ->
