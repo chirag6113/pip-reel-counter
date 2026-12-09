@@ -1,6 +1,10 @@
+# usage: python tools/cut_mascot.py docs/brand/pip_character_sheet.png app/src/main/res/drawable-nodpi
 import sys, numpy as np
 from PIL import Image
+import os
 src, out = sys.argv[1], sys.argv[2]
+prev = sys.argv[3] if len(sys.argv) > 3 else 'build/mascot_preview'  # never inside res/
+os.makedirs(prev, exist_ok=True)
 im = np.asarray(Image.open(src).convert('RGB')).astype(np.float32)
 R,G,B = im[...,0], im[...,1], im[...,2]
 green = G - np.maximum(R, B)                     # how "chroma green" a pixel is
@@ -27,12 +31,12 @@ for n, cell in zip(names, cells):
     canvas.paste(img, (side//2 - cx, side//2 - cy))
     canvas = canvas.resize((480, 480), Image.LANCZOS)
     canvas.save(f'{out}/pip_{n}.webp', 'WEBP', lossless=False, quality=92, method=6)
-    canvas.save(f'{out}/../_preview_{n}.png')
+    canvas.save(f'{prev}/_preview_{n}.png')
 # face crop for the floating bubble (from happy): upper body, square
-happy = Image.open(f'{out}/../_preview_happy.png')
+happy = Image.open(f'{prev}/_preview_happy.png')
 w = happy.width
 face = happy.crop((int(w*0.17), int(w*0.10), int(w*0.83), int(w*0.76))).resize((256,256), Image.LANCZOS)
 face.save(f'{out}/pip_face.webp', 'WEBP', quality=92, method=6)
-dz = Image.open(f'{out}/../_preview_dizzy.png').crop((int(w*0.17), int(w*0.10), int(w*0.83), int(w*0.76))).resize((256,256), Image.LANCZOS)
+dz = Image.open(f'{prev}/_preview_dizzy.png').crop((int(w*0.17), int(w*0.10), int(w*0.83), int(w*0.76))).resize((256,256), Image.LANCZOS)
 dz.save(f'{out}/pip_face_dizzy.webp', 'WEBP', quality=92, method=6)
 print('side', side, 'bbox', x0,y0,x1,y1)
