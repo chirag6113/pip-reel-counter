@@ -21,6 +21,7 @@ import com.pip.app.feel.Feel
 import com.pip.app.feel.LocalFeel
 import com.pip.app.home.EnableCounting
 import com.pip.app.home.FixCounting
+import com.pip.app.home.NotifAsk
 import com.pip.app.health.Health
 import com.pip.app.home.Home
 import com.pip.app.onboarding.Onboarding
@@ -43,6 +44,7 @@ class MainActivity : ComponentActivity() {
         // Debug shortcuts (adb: --es open onboarding|home|fix|lock --ei beat N --ei stage N) for layout checks
         val dbgBeat = if (BuildConfig.DEBUG) intent.getIntExtra("beat", -1) else -1
         val dbgStage = if (BuildConfig.DEBUG) intent.getIntExtra("stage", 0) else 0
+        if (BuildConfig.DEBUG && open == "testnotifs") { com.pip.app.health.Notifs.postNudge(this, 32, 40); com.pip.app.health.Notifs.postDailyWrap(this) }
         if (BuildConfig.DEBUG && open == "lock") { startActivity(android.content.Intent(this, com.pip.app.counting.BlockActivity::class.java).putExtra("pkg", "com.google.android.youtube")); }
         setContent {
             CompositionLocalProvider(LocalFeel provides feel) {
@@ -54,9 +56,11 @@ class MainActivity : ComponentActivity() {
                             dbgBeat >= 0 -> "onboarding"
                             BuildConfig.DEBUG && open == "home" -> "home"
                             BuildConfig.DEBUG && openFix -> "fix"
+                            BuildConfig.DEBUG && open == "notify" -> "notify"
                             !ReelStore.onboarded -> "onboarding"
                             !on && (openFix || ReelStore.everEnabled) -> "fix"
                             !on && !ReelStore.disclosureAccepted -> "enable"
+                            on && needsNotifAsk(ctx) -> "notify"
                             else -> "home"
                         }
                     )
@@ -64,8 +68,9 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(com.pip.app.ui.Pc.Bg), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
                 AnimatedContent(screen, transitionSpec = { fadeIn(tween(400)) togetherWith fadeOut(tween(250)) }, label = "root") { s ->
                     when (s) {
-                        "onboarding" -> Onboarding(startBeat = dbgBeat.coerceAtLeast(0), startStage = dbgStage, onFinish = { limit -> ReelStore.limit = limit; ReelStore.onboarded = true; screen = if (ReelCounterService.isEnabled(ctx)) "home" else "enable" })
-                        "enable" -> Capped { EnableCounting(onEnabled = { screen = "home" }, onSkip = { screen = "home" }) }
+                        "onboarding" -> Onboarding(startBeat = dbgBeat.coerceAtLeast(0), startStage = dbgStage, onFinish = { limit -> ReelStore.limit = limit; ReelStore.onboarded = true; screen = if (!ReelCounterService.isEnabled(ctx)) "enable" else if (needsNotifAsk(ctx)) "notify" else "home" })
+                        "enable" -> Capped { EnableCounting(onEnabled = { screen = if (needsNotifAsk(ctx)) "notify" else "home" }, onSkip = { screen = "home" }) }
+                        "notify" -> Capped { NotifAsk(onDone = { screen = "home" }) }
                         "fix" -> Capped { FixCounting(onFixed = { screen = "home" }, onLater = { screen = "home" }) }
                         else -> Capped { Home(onFixPermission = { screen = if (ReelStore.everEnabled) "fix" else "enable" }) }
                     }
@@ -79,6 +84,10 @@ class MainActivity : ComponentActivity() {
 
     companion object { const val EXTRA_OPEN = "open" }
 }
+
+/** Show the friendly notification ask once, only if notifications aren't already on. */
+private fun needsNotifAsk(ctx: android.content.Context) =
+    !ReelStore.notifPromptSeen && com.pip.app.health.notifState(ctx) != com.pip.app.health.NotifState.Granted
 
 /** Keeps non-onboarding screens at a readable width on tablets / foldables. */
 @androidx.compose.runtime.Composable

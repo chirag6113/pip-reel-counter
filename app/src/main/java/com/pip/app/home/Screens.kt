@@ -135,14 +135,11 @@ fun Home(onFixPermission: () -> Unit) {
     val bump = remember { Animatable(1f) }
     LaunchedEffect(today.total) { if (today.total > 0) { feel.tick(0.4f); bump.snapTo(1.15f); bump.animateTo(1f, spring(0.4f, 400f)) } }
     var bubbleOn by remember { mutableStateOf(ReelStore.bubbleOn) }
-    // Ask once for notifications, so Pip can tell you if your phone switches it off.
-    val notifAsk = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    // Never auto-prompt here: notifications are asked only when the user taps (in-app ask / card below).
+    val notif = rememberNotifRequester()
     LaunchedEffect(enabled) {
         if (!enabled && ReelStore.everEnabled) { onFixPermission(); return@LaunchedEffect }
         if (enabled) com.pip.app.health.Health.onCounterOn(ctx)
-        if (enabled && Build.VERSION.SDK_INT >= 33 && !ReelStore.notifAsked && !com.pip.app.health.Health.notificationsAllowed(ctx)) {
-            ReelStore.notifAsked = true; delay(1200); notifAsk.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-        }
     }
 
     Column(Modifier.fillMaxSize().background(Pc.Bg).systemBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -150,6 +147,28 @@ fun Home(onFixPermission: () -> Unit) {
             Column { Text("Pip is watching your reels", style = Type.caption, color = Pc.Muted); Text("Today", style = Type.h1, color = Pc.Text) }
             Text(if (enabled) "● Counting" else "● Off", style = Type.caption, color = if (enabled) Pc.Mint else Pc.Coral,
                 modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(if (enabled) Color(0xFF14301F) else Pc.CoralTint).padding(horizontal = 12.dp, vertical = 6.dp))
+        }
+        // Gentle card when notifications are off (snoozable for a day); handles 2nd ask + Settings.
+        val snoozed = ReelStore.notifCardSnoozedUntil >= java.time.LocalDate.now().toString()
+        if (enabled && notif.state != com.pip.app.health.NotifState.Granted && ReelStore.notifPromptSeen && !snoozed) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Pc.AmberTint).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("🔔", style = Type.h2); Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Notifications are off", style = Type.label, color = Pc.Text)
+                    Text("Pip can't warn you if counting stops, or send your daily wrap.", style = Type.caption, color = Pc.Text2)
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Squish(true, { notif.request() }) { m ->
+                            Text(if (notif.state == com.pip.app.health.NotifState.OpenSettings) "Open settings" else "Turn on", style = Type.label, color = Pc.OnAccent,
+                                modifier = m.clip(RoundedCornerShape(14.dp)).background(Pc.Amber).padding(horizontal = 14.dp, vertical = 7.dp))
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Squish(true, { ReelStore.notifCardSnoozedUntil = java.time.LocalDate.now().toString(); notif.refresh() }) { m ->
+                            Text("Not today", style = Type.caption, color = Pc.Text2, modifier = m.padding(6.dp))
+                        }
+                    }
+                }
+            }
         }
         if (!enabled) {
             Squish(true, onFixPermission) { m ->
@@ -215,6 +234,10 @@ fun Home(onFixPermission: () -> Unit) {
         }
         Text("Settings", style = Type.h2, color = Pc.Text)
         SettingToggle("Floating counter", "Shows Pip + your count over Reels & Shorts", bubbleOn) { bubbleOn = it; ReelStore.bubbleOn = it }
+        var wrapOn by remember { mutableStateOf(ReelStore.wrapOn) }
+        var nudgesOn by remember { mutableStateOf(ReelStore.nudgesOn) }
+        SettingToggle("Daily wrap · 9:30 PM", "How today went vs your limit", wrapOn) { wrapOn = it; ReelStore.wrapOn = it }
+        SettingToggle("Limit heads-up", "A nudge when you reach 80% of today's limit", nudgesOn) { nudgesOn = it; ReelStore.nudgesOn = it }
         last?.let { Text("debug · last detection: ${ReelApps.labels[it.pkg]} via ${it.how}", style = Type.caption, color = Pc.Muted) }
         Spacer(Modifier.height(20.dp))
     }

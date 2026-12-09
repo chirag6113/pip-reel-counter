@@ -95,6 +95,7 @@ class ReelCounterService : AccessibilityService() {
             lastSig[pkg] = sig; candidate = null; lastCountAt = now
             ReelStore.add(pkg, scan.how)
             showBubble(pop = true)
+            com.pip.app.health.Notifs.maybePaceNudge(this, ReelStore.today.value.total, ReelStore.effectiveLimit)
             trace(this, "+1 $pkg via ${scan.how} sig=${sig.take(80)}")
         } else {
             // same new short, not stable long enough yet: check again when it will be

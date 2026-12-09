@@ -81,9 +81,27 @@ object ReelStore {
     var bubbleY: Int
         get() = prefs.getInt("bubble_y", -1)
         set(v) = prefs.edit().putInt("bubble_y", v).apply()
-    var notifAsked: Boolean
-        get() = prefs.getBoolean("notif_asked", false)
-        set(v) = prefs.edit().putBoolean("notif_asked", v).apply()
+    /** 0 = never denied, 1 = "Don't allow" once (Android lets us ask once more), 2 = blocked → Settings only. */
+    var notifDenials: Int
+        get() = prefs.getInt("notif_denials", 0)
+        set(v) = prefs.edit().putInt("notif_denials", v).apply()
+    /** The friendly in-app ask was shown (after counting is switched on). */
+    var notifPromptSeen: Boolean
+        get() = prefs.getBoolean("notif_prompt_seen", false)
+        set(v) = prefs.edit().putBoolean("notif_prompt_seen", v).apply()
+    /** Home card "turn on notifications" hidden until this date (yyyy-MM-dd). */
+    var notifCardSnoozedUntil: String
+        get() = prefs.getString("notif_card_snooze", "") ?: ""
+        set(v) = prefs.edit().putString("notif_card_snooze", v).apply()
+    var nudgesOn: Boolean
+        get() = prefs.getBoolean("nudges_on", true)
+        set(v) = prefs.edit().putBoolean("nudges_on", v).apply()
+    var wrapOn: Boolean
+        get() = prefs.getBoolean("wrap_on", true)
+        set(v) = prefs.edit().putBoolean("wrap_on", v).apply()
+    var lastNudgeDate: String
+        get() = prefs.getString("last_nudge", "") ?: ""
+        set(v) = prefs.edit().putString("last_nudge", v).apply()
     /** True once the counter has ever been switched on — so "off" later means Android turned it off. */
     var everEnabled: Boolean
         get() = prefs.getBoolean("ever_enabled", false)

@@ -33,6 +33,7 @@ object Health {
     private const val JOB_SOON = 4402
 
     fun schedule(ctx: Context) {
+        Notifs.scheduleDailyWrap(ctx)
         val js = ctx.getSystemService(JobScheduler::class.java) ?: return
         if (js.getPendingJob(JOB_PERIODIC) == null) {
             js.schedule(
@@ -67,9 +68,7 @@ object Health {
     private fun notifyStopped(ctx: Context) {
         if (!notificationsAllowed(ctx)) return
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Pip health", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "Tells you when your phone stops Pip from counting"
-        })
+        Notifs.ensureChannels(ctx)
         val open = PendingIntent.getActivity(
             ctx, 1, Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN, "fix")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
