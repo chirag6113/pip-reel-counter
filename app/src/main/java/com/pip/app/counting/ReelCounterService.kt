@@ -3,6 +3,7 @@ package com.pip.app.counting
 import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
@@ -51,6 +52,8 @@ class ReelCounterService : AccessibilityService() {
         if (DEBUG) trace(this, "scan $pkg nodes=${nodes.size} reel=${scan.isReel} how=${scan.how} sig=${sig?.take(70)}")
         val now = SystemClock.uptimeMillis()
         if (!scan.isReel || sig == null) { candidate = null; return }
+        // Over the limit: any reel screen gets covered by the lock (and is not counted).
+        if (ReelStore.isLocked()) { block(pkg); candidate = null; return }
         if (sig == lastSig[pkg]) { candidate = null; return }
         if (candidate != sig) {
             // new short appeared: wait until it is stable (not mid-swipe) before counting
@@ -70,6 +73,22 @@ class ReelCounterService : AccessibilityService() {
             main.removeCallbacks(scanRunnable)
             main.postDelayed(scanRunnable, maxOf(waitStable, waitGap) + 30)
         }
+    }
+
+    private var lastBlockAt = 0L
+
+    /** Cover the reel app with Pip's lock screen (rate-limited, never stacked). */
+    private fun block(pkg: String) {
+        val now = SystemClock.uptimeMillis()
+        if (BlockActivity.visible || now - lastBlockAt < 1500) return
+        lastBlockAt = now
+        ReelStore.noteBlock()
+        trace(this, "BLOCK $pkg total=${ReelStore.today.value.total} limit=${ReelStore.effectiveLimit}")
+        startActivity(
+            Intent(this, BlockActivity::class.java)
+                .putExtra(BlockActivity.EXTRA_PKG, pkg)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
+        )
     }
 
     override fun onInterrupt() {}

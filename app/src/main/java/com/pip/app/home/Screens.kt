@@ -125,7 +125,7 @@ fun Home(onFixPermission: () -> Unit) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var enabled by remember { mutableStateOf(ReelCounterService.isEnabled(ctx)) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); enabled = ReelCounterService.isEnabled(ctx); ReelStore.refresh(); delay(1000) } }
-    val limit = ReelStore.limit
+    val limit = ReelStore.effectiveLimit
     val ratio = today.total / limit.toFloat()
     val prog by animateFloatAsState(ratio.coerceAtMost(1f), spring(0.7f, 90f), label = "p")
     val bump = remember { Animatable(1f) }
@@ -162,7 +162,11 @@ fun Home(onFixPermission: () -> Unit) {
                 Text("  / $limit reels", style = Type.bodyL, color = Pc.Muted, modifier = Modifier.padding(bottom = 6.dp))
             }
             Text(
-                when { ratio >= 1f -> "Limit reached. Pip needs a break."; else -> "${(limit - today.total).coerceAtLeast(0)} left · resets at midnight" },
+                when {
+                    ratio >= 1f -> "🔒 Reels locked till midnight · blocked ${ReelStore.blocksToday}×"
+                    ReelStore.bonusToday > 0 -> "${(limit - today.total).coerceAtLeast(0)} left · incl. ${ReelStore.bonusToday} extra"
+                    else -> "${(limit - today.total).coerceAtLeast(0)} left · resets at midnight"
+                },
                 style = Type.body, color = Pc.Text2
             )
         }

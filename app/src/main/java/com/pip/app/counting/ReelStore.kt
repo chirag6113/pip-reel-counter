@@ -54,6 +54,23 @@ object ReelStore {
     fun last7(): List<Pair<LocalDate, Int>> = (6 downTo 0).map { LocalDate.now().minusDays(it.toLong()) }.map { it to dayTotal(it) }
     fun hours(): List<Int> { val d = date(); return (0..23).map { prefs.getInt("h:$d:${"%02d".format(it)}", 0) } }
 
+    // ---- daily lock --------------------------------------------------------------------
+    /** Extra reels granted today via "5 more" (resets each day). */
+    val bonusToday: Int get() = prefs.getInt("bonus:${date()}", 0)
+    /** How many times "5 more" was used today — drives the escalating wait. */
+    val extensionsToday: Int get() = prefs.getInt("ext:${date()}", 0)
+    val effectiveLimit: Int get() = limit + bonusToday
+    fun isLocked(): Boolean = _today.value.total >= effectiveLimit
+    /** Seconds to wait before the next "5 more" is allowed: 15, 30, 60, 120… */
+    fun nextWaitSeconds(): Int = 15 shl extensionsToday.coerceAtMost(4)
+    fun grantMore(n: Int = 5) {
+        val d = date()
+        prefs.edit().putInt("bonus:$d", bonusToday + n).putInt("ext:$d", extensionsToday + 1).apply()
+        refresh()
+    }
+    val blocksToday: Int get() = prefs.getInt("blocks:${date()}", 0)
+    fun noteBlock() { prefs.edit().putInt("blocks:${date()}", blocksToday + 1).apply() }
+
     var limit: Int
         get() = prefs.getInt("limit", 40)
         set(v) = prefs.edit().putInt("limit", v).apply()
