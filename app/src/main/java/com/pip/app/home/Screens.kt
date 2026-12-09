@@ -4,6 +4,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -130,6 +133,16 @@ fun Home(onFixPermission: () -> Unit) {
     val prog by animateFloatAsState(ratio.coerceAtMost(1f), spring(0.7f, 90f), label = "p")
     val bump = remember { Animatable(1f) }
     LaunchedEffect(today.total) { if (today.total > 0) { feel.tick(0.4f); bump.snapTo(1.15f); bump.animateTo(1f, spring(0.4f, 400f)) } }
+    var bubbleOn by remember { mutableStateOf(ReelStore.bubbleOn) }
+    // Ask once for notifications, so Pip can tell you if your phone switches it off.
+    val notifAsk = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(enabled) {
+        if (!enabled && ReelStore.everEnabled) { onFixPermission(); return@LaunchedEffect }
+        if (enabled) com.pip.app.health.Health.onCounterOn(ctx)
+        if (enabled && Build.VERSION.SDK_INT >= 33 && !ReelStore.notifAsked && !com.pip.app.health.Health.notificationsAllowed(ctx)) {
+            ReelStore.notifAsked = true; delay(1200); notifAsk.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     Column(Modifier.fillMaxSize().background(Pc.Bg).systemBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -198,8 +211,75 @@ fun Home(onFixPermission: () -> Unit) {
                 }
             }
         }
+        Text("Settings", style = Type.h2, color = Pc.Text)
+        SettingToggle("Floating counter", "Shows Pip + your count over Reels & Shorts", bubbleOn) { bubbleOn = it; ReelStore.bubbleOn = it }
         last?.let { Text("debug · last detection: ${ReelApps.labels[it.pkg]} via ${it.how}", style = Type.caption, color = Pc.Muted) }
         Spacer(Modifier.height(20.dp))
+    }
+}
+
+@Composable
+fun SettingToggle(title: String, sub: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    val feel = LocalFeel.current
+    val k by animateFloatAsState(if (on) 1f else 0f, spring(0.6f, 500f), label = "tg")
+    Squish(true, { feel.click(0.5f); onChange(!on) }, sound = true) { m ->
+        Row(m.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Pc.Card).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Text(title, style = Type.label, color = Pc.Text); Text(sub, style = Type.caption, color = Pc.Muted) }
+            Box(Modifier.size(52.dp, 32.dp).clip(RoundedCornerShape(16.dp)).background(if (on) Pc.Amber else Pc.CardHover)) {
+                Box(Modifier.padding(start = (4 + 20 * k).dp, top = 4.dp).size(24.dp).clip(CircleShape).background(if (on) Pc.OnAccent else Pc.Muted))
+            }
+        }
+    }
+}
+
+/** "Pip stopped counting" — shown from the health notification or when the switch is found off. */
+@Composable
+fun FixCounting(onFixed: () -> Unit, onLater: () -> Unit) {
+    val ctx = LocalContext.current
+    val feel = LocalFeel.current
+    var acc by remember { mutableStateOf(ReelCounterService.isEnabled(ctx)) }
+    var notif by remember { mutableStateOf(com.pip.app.health.Health.notificationsAllowed(ctx)) }
+    var battery by remember { mutableStateOf(com.pip.app.health.Health.batteryUnrestricted(ctx)) }
+    LaunchedEffect(Unit) {
+        feel.reveal()
+        while (true) {
+            acc = ReelCounterService.isEnabled(ctx); notif = com.pip.app.health.Health.notificationsAllowed(ctx); battery = com.pip.app.health.Health.batteryUnrestricted(ctx)
+            if (acc) { feel.success(); delay(700); onFixed(); break }
+            delay(800)
+        }
+    }
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF2A1416), Pc.Bg))).systemBarsPadding().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.weight(1f))
+        Pip(Modifier.size(170.dp), mood = if (acc) Mood.Proud else Mood.Dizzy, rot = if (acc) 0f else 0.6f)
+        Spacer(Modifier.height(12.dp))
+        Text(if (acc) "Pip is back! 🎉" else "Pip stopped counting 😵", style = Type.h1, color = Pc.Text, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Text("Your phone switched Pip off — this happens after updates and battery clean-ups, especially on Vivo, Xiaomi and Oppo.", style = Type.body, color = Pc.Text2, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(18.dp))
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Pc.Card).padding(6.dp)) {
+            StatusRow("Accessibility (counting)", acc) { openAccessibilitySettings(ctx) }
+            StatusRow("Notifications (so Pip can warn you)", notif) {
+                ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            StatusRow("Battery: don't restrict Pip", battery) {
+                ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Text("Tap “Pip — reel counter”, switch it on, then press back.", style = Type.caption, color = Pc.Muted, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(10.dp))
+        PrimaryButton("Fix in 30 seconds") { openAccessibilitySettings(ctx) }
+        GhostButton("Later", onClick = onLater)
+    }
+}
+
+@Composable
+private fun StatusRow(label: String, ok: Boolean, onFix: () -> Unit) {
+    Squish(!ok, onFix) { m ->
+        Row(m.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = Type.body, color = Pc.Text, modifier = Modifier.weight(1f))
+            Text(if (ok) "✓ OK" else "Fix ›", style = Type.label, color = if (ok) Pc.Mint else Pc.Coral)
+        }
     }
 }
 

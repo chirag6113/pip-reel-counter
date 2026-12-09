@@ -25,10 +25,30 @@ class ReelCounterService : AccessibilityService() {
     private var lastCountAt = 0L
 
     private val scanRunnable = Runnable { scanNow() }
+    private val bubble by lazy { BubbleController(this) }
+
+    /** While the bubble is up, hide it as soon as the user is no longer in a reel app. */
+    private val watchdog = object : Runnable {
+        override fun run() {
+            if (!bubble.showing) return
+            val pkg = rootInActiveWindow?.packageName?.toString()
+            if (pkg == null || pkg !in ReelApps.labels) bubble.hide() else main.postDelayed(this, 1000)
+        }
+    }
 
     override fun onServiceConnected() {
         ReelStore.init(this)
+        ReelStore.everEnabled = true
+        com.pip.app.health.Health.onCounterOn(this)
         trace(this, "connected")
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean { bubble.hide(); return super.onUnbind(intent) }
+
+    private fun showBubble(pop: Boolean = false) {
+        val wasShowing = bubble.showing
+        bubble.show(ReelStore.today.value.total, ReelStore.effectiveLimit, pop)
+        if (!wasShowing) { main.removeCallbacks(watchdog); main.postDelayed(watchdog, 1000) }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -51,9 +71,11 @@ class ReelCounterService : AccessibilityService() {
         val sig = scan.signature
         if (DEBUG) trace(this, "scan $pkg nodes=${nodes.size} reel=${scan.isReel} how=${scan.how} sig=${sig?.take(70)}")
         val now = SystemClock.uptimeMillis()
-        if (!scan.isReel || sig == null) { candidate = null; return }
+        if (!scan.isReel) { candidate = null; bubble.hide(); return }
         // Over the limit: any reel screen gets covered by the lock (and is not counted).
-        if (ReelStore.isLocked()) { block(pkg); candidate = null; return }
+        if (ReelStore.isLocked()) { bubble.hide(); block(pkg); candidate = null; return }
+        showBubble()
+        if (sig == null) { candidate = null; return }
         if (sig == lastSig[pkg]) { candidate = null; return }
         if (candidate != sig) {
             // new short appeared: wait until it is stable (not mid-swipe) before counting
@@ -67,6 +89,7 @@ class ReelCounterService : AccessibilityService() {
         if (waitStable <= 0 && waitGap <= 0) {
             lastSig[pkg] = sig; candidate = null; lastCountAt = now
             ReelStore.add(pkg, scan.how)
+            showBubble(pop = true)
             trace(this, "+1 $pkg via ${scan.how} sig=${sig.take(80)}")
         } else {
             // same new short, not stable long enough yet: check again when it will be

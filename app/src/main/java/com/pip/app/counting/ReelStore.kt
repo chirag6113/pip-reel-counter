@@ -71,6 +71,24 @@ object ReelStore {
     val blocksToday: Int get() = prefs.getInt("blocks:${date()}", 0)
     fun noteBlock() { prefs.edit().putInt("blocks:${date()}", blocksToday + 1).apply() }
 
+    // ---- bubble & health ---------------------------------------------------------------
+    var bubbleOn: Boolean
+        get() = prefs.getBoolean("bubble_on", true)
+        set(v) = prefs.edit().putBoolean("bubble_on", v).apply()
+    var bubbleX: Int
+        get() = prefs.getInt("bubble_x", -1)
+        set(v) = prefs.edit().putInt("bubble_x", v).apply()
+    var bubbleY: Int
+        get() = prefs.getInt("bubble_y", -1)
+        set(v) = prefs.edit().putInt("bubble_y", v).apply()
+    var notifAsked: Boolean
+        get() = prefs.getBoolean("notif_asked", false)
+        set(v) = prefs.edit().putBoolean("notif_asked", v).apply()
+    /** True once the counter has ever been switched on — so "off" later means Android turned it off. */
+    var everEnabled: Boolean
+        get() = prefs.getBoolean("ever_enabled", false)
+        set(v) = prefs.edit().putBoolean("ever_enabled", v).apply()
+
     var limit: Int
         get() = prefs.getInt("limit", 40)
         set(v) = prefs.edit().putInt("limit", v).apply()
